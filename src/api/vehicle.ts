@@ -1,0 +1,21 @@
+import http from '../utils/request'
+import type { Vehicle, VehicleQuery, PageResult } from '../types/vehicle'
+import type { ApiResponse } from '../types/user'
+
+export function getVehicleList(params: VehicleQuery) {
+  const query: Record<string, string | number> = {
+    page: params.page,
+    size: params.size,
+  }
+  if (params.plateNumber) query.plateNumber = params.plateNumber
+  if (params.brand) query.brand = params.brand
+  if (params.model) query.model = params.model
+  if (params.color) query.color = params.color
+  if (params.status !== null && params.status !== undefined) query.status = params.status
+
+  return http.get<ApiResponse<PageResult<Vehicle>>>('/vehicles', { params: query })
+}
+
+export function getVehicleById(id: number) {
+  return http.get<ApiResponse<Vehicle>>(`/vehicles/${id}`)
+}
