@@ -17,10 +17,11 @@ const RECONNECT_DELAY = 5000
 let client: Client | null = null
 
 /**
- * 将 uni 的 SocketTask 适配成 STOMP 需要的 WebSocket 形态。
+ * 将 uni.connectSocket 的返回值适配成 STOMP 需要的 WebSocket 形态。
  *
- * uni.connectSocket 在部分平台（小程序）返回 Promise<SocketTask>，
- * 因此构造后需要 await init() 保证 socketTask 已就绪。
+ * H5 模式下 uni.connectSocket 返回原生 WebSocket（onopen 小写），
+ * 小程序/APP 返回 SocketTask（onOpen 大写），
+ * 部分平台还可能返回 Promise。此适配层统一处理。
  */
 class UniStompSocket {
   url: string
@@ -31,49 +32,76 @@ class UniStompSocket {
 
   readyState = 0
 
-  private socketTask: UniNamespace.SocketTask | null = null
+  private rawSocket: any = null
 
   constructor(url: string) {
     this.url = url
   }
 
-  /** 异步初始化：等待 uni.connectSocket 返回 SocketTask 并绑定事件 */
   async init(): Promise<this> {
     const raw = uni.connectSocket({ url: this.url })
-    // 部分平台返回 Promise<SocketTask>，部分直接返回 SocketTask
-    const task: UniNamespace.SocketTask = typeof (raw as any)?.then === 'function'
-      ? await (raw as Promise<any>)
-      : raw as unknown as UniNamespace.SocketTask
+    // 部分平台返回 Promise<SocketTask>
+    const task: any = typeof raw?.then === 'function' ? await raw : raw
 
-    this.socketTask = task
+    this.rawSocket = task
 
-    task.onOpen(() => {
-      this.readyState = 1
-      this.onopen?.()
-    })
-    task.onMessage((res) => {
-      this.onmessage?.({ data: res.data })
-    })
-    task.onClose(() => {
-      this.readyState = 3
-      this.onclose?.()
-    })
-    task.onError((err) => {
-      this.onerror?.(err)
-    })
+    // 检测是 SocketTask（大写 onOpen）还是原生 WebSocket（小写 onopen）
+    if (typeof task.onOpen === 'function') {
+      // SocketTask（小程序 / APP）
+      task.onOpen(() => {
+        this.readyState = 1
+        this.onopen?.()
+      })
+      task.onMessage((res: any) => {
+        this.onmessage?.({ data: res.data })
+      })
+      task.onClose(() => {
+        this.readyState = 3
+        this.onclose?.()
+      })
+      task.onError((err: any) => {
+        this.onerror?.(err)
+      })
+    } else if (typeof task.onopen === 'function') {
+      // 原生 WebSocket（H5）
+      task.onopen = () => {
+        this.readyState = 1
+        this.onopen?.()
+      }
+      task.onmessage = (ev: MessageEvent) => {
+        this.onmessage?.({ data: ev.data })
+      }
+      task.onclose = () => {
+        this.readyState = 3
+        this.onclose?.()
+      }
+      task.onerror = (ev: Event) => {
+        this.onerror?.(ev)
+      }
+    } else {
+      console.error('[socket] uni.connectSocket 返回的对象无 onOpen/onopen 方法:', task)
+    }
 
     return this
   }
 
   send(data: string) {
-    this.socketTask?.send({ data })
+    const s = this.rawSocket
+    if (!s) return
+    // SocketTask: send({ data })  原生 WebSocket: send(data)
+    if (typeof s.send === 'function') {
+      try { s.send({ data }) } catch { s.send(data) }
+    }
   }
 
   close() {
-    const task = this.socketTask
-    this.socketTask = null
+    const s = this.rawSocket
+    this.rawSocket = null
     this.readyState = 3
-    task?.close({})
+    if (typeof s?.close === 'function') {
+      // WebSocket.close() 无参数 vs SocketTask.close({})
+      try { s.close({}) } catch { s.close() }
+    }
   }
 }
 
@@ -103,12 +131,7 @@ export function connectMessageSocket() {
   if (!url) return
 
   client = new Client({
-    webSocketFactory: () => {
-      const socket = new UniStompSocket(url)
-      // @stomp/stompjs Client 会在 connect 后立即调用 onopen / send / close，
-      // 因此这里返回一个 thenable，让 Client 等待初始化完成。
-      return socket.init() as unknown as WebSocket
-    },
+    webSocketFactory: () => new UniStompSocket(url).init() as unknown as WebSocket,
     connectHeaders: { Authorization: `Bearer ${token}` },
     reconnectDelay: RECONNECT_DELAY,
     beforeConnect: () => {
