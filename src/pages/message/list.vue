@@ -69,7 +69,7 @@ function formatTime(time: string) {
   return `${date.getMonth() + 1}/${date.getDate()}`
 }
 
-function goToChat(userId: number, userName: string) {
+function goToChat(userId: string, userName: string) {
   uni.navigateTo({ url: `/pages/message/chat?userId=${userId}&userName=${encodeURIComponent(userName)}` })
 }
 </script>

@@ -47,13 +47,13 @@ const userStore = useUserStore()
 const { chatMessages } = storeToRefs(messageStore)
 const currentUserId = computed(() => userStore.currentUserId)
 
-const chatUserId = ref(0)
+const chatUserId = ref('')
 const chatUserName = ref('')
 const messageText = ref('')
 const scrollToMessage = ref('')
 
 onLoad((options: any) => {
-  chatUserId.value = Number(options.userId)
+  chatUserId.value = options.userId as string
   chatUserName.value = decodeURIComponent((options.userName as string) || '')
   messageStore.openChat(chatUserId.value).then(async () => {
     await nextTick()

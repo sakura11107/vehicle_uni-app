@@ -123,13 +123,13 @@ function onPopupChange(e: any) {
 }
 
 onLoad((options: any) => {
-  const id = Number(options.id)
+  const id = options.id as string
   if (id) {
     loadReservation(id)
   }
 })
 
-function loadReservation(id: number) {
+function loadReservation(id: string) {
   loading.value = true
   getReservationById(id).then((res) => {
     reservation.value = res.data
@@ -143,7 +143,7 @@ function loadReservation(id: number) {
 function getStatusText(status: number) {
   const statusMap: Record<number, string> = {
     0: '申请中',
-    1: '已审核',
+    1: '已通过',
     2: '已取消',
     4: '已还车',
     5: '已拒绝',

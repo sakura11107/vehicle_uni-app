@@ -2,11 +2,13 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import * as messageApi from '../api/message'
 import type { ConversationResponse, MessageResponse } from '../types/message'
+import { useUserStore } from './user'
 
 export const useMessageStore = defineStore('message', () => {
+  const userStore = useUserStore()
   const conversations = ref<ConversationResponse[]>([])
   const unreadCount = ref(0)
-  const currentChatUserId = ref<number | null>(null)
+  const currentChatUserId = ref<string | null>(null)
   const chatMessages = ref<MessageResponse[]>([])
   const chatTotal = ref(0)
   const chatPage = ref(1)
@@ -53,7 +55,7 @@ export const useMessageStore = defineStore('message', () => {
     unreadCount.value = res.data
   }
 
-  async function fetchChatHistory(userId: number, append = false) {
+  async function fetchChatHistory(userId: string, append = false) {
     if (!append) {
       chatPage.value = 1
       chatMessages.value = []
@@ -78,32 +80,44 @@ export const useMessageStore = defineStore('message', () => {
     }
   }
 
-  async function loadMoreHistory(userId: number) {
+  async function loadMoreHistory(userId: string) {
     if (chatMessages.value.length >= chatTotal.value) return
     chatPage.value++
     await fetchChatHistory(userId, true)
   }
 
-  async function send(userId: number, content: string) {
-    const res = await messageApi.sendMessage({ receiverId: userId, content })
-    const msg = res.data
+  async function send(userId: string, content: string) {
+    // 发消息后端只投 MQ，响应为 null，不再依赖返回的消息体
+    await messageApi.sendMessage({ receiverId: userId, content })
+    // 乐观更新：自己发出的消息直接加到列表
+    const now = new Date().toISOString()
+    const msg: MessageResponse = {
+      id: `temp-${Date.now()}`, // 临时 ID，后续 WS 刷新会覆盖
+      senderId: userStore.currentUserId!,
+      receiverId: userId,
+      content,
+      isRead: false,
+      createdTime: now,
+      senderName: userStore.userInfo?.username || '',
+      receiverName: '',
+    }
     chatMessages.value.push(msg)
     const conv = conversations.value.find((c) => c.userId === userId)
     if (conv) {
-      conv.lastMessage = msg.content
-      conv.lastMessageTime = msg.createdTime
+      conv.lastMessage = content
+      conv.lastMessageTime = now
     } else {
       conversations.value.unshift({
         userId,
-        userName: msg.receiverName,
-        lastMessage: msg.content,
-        lastMessageTime: msg.createdTime,
+        userName: '',
+        lastMessage: content,
+        lastMessageTime: now,
         unreadCount: 0,
       })
     }
   }
 
-  async function markAsRead(userId: number) {
+  async function markAsRead(userId: string) {
     const conv = conversations.value.find((c) => c.userId === userId)
     const countToDecrement = conv ? conv.unreadCount : 0
     await messageApi.markAsRead(userId)
@@ -119,7 +133,7 @@ export const useMessageStore = defineStore('message', () => {
     conversations.value.forEach((c) => (c.unreadCount = 0))
   }
 
-  async function openChat(userId: number) {
+  async function openChat(userId: string) {
     currentChatUserId.value = userId
     try {
       await fetchChatHistory(userId)
@@ -134,10 +148,6 @@ export const useMessageStore = defineStore('message', () => {
     chatMessages.value = []
   }
 
-  /**
-   * 清空全部消息状态。退出登录或登录态失效时调用，
-   * 防止会话缓存泄露给下一个登录账号。
-   */
   function reset() {
     conversations.value = []
     unreadCount.value = 0

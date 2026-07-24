@@ -15,7 +15,7 @@ export function getReservationList(params: ReservationQuery) {
   return http.get<ApiResponse<PageResult<Reservation>>>('/reservations', { params: query })
 }
 
-export function getReservationById(id: number) {
+export function getReservationById(id: string) {
   return http.get<ApiResponse<Reservation>>(`/reservations/${id}`)
 }
 
@@ -23,16 +23,18 @@ export function createReservation(data: Reservation) {
   return http.post<ApiResponse<Reservation>>('/reservations', data)
 }
 
-export function cancelReservation(id: number) {
+export function cancelReservation(id: string) {
   return http.put<ApiResponse<void>>(`/reservations/${id}/cancel`)
 }
 
-export function returnVehicle(id: number, data: ReturnRequest) {
+export function returnVehicle(id: string, data: ReturnRequest) {
   return http.put<ApiResponse<Reservation>>(`/reservations/${id}/return`, data)
 }
 
-export function getSchedule(vehicleId?: number | null) {
-  const params: Record<string, string | number> = {}
-  if (vehicleId) params.vehicleId = vehicleId
-  return http.get<ApiResponse<VehicleScheduleItem[]>>('/reservations/schedule', { params })
+export function getSchedule(params: { vehicleId?: string | null; from?: string; to?: string }) {
+  const query: Record<string, string> = {}
+  if (params.vehicleId) query.vehicleId = params.vehicleId
+  if (params.from) query.from = params.from
+  if (params.to) query.to = params.to
+  return http.get<ApiResponse<VehicleScheduleItem[]>>('/reservations/schedule', { params: query })
 }

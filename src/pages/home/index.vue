@@ -33,7 +33,7 @@
           <template v-slot:footer>
             <uni-tag
               :text="getStatusText(vehicle.status)"
-              :type="vehicle.status === 1 ? 'success' : 'warning'"
+              :type="vehicle.status === 1 ? 'success' : vehicle.status === 2 ? 'warning' : 'error'"
               size="small"
             />
           </template>
@@ -73,10 +73,9 @@ async function loadVehicles() {
 
 function getStatusText(status: number) {
   const statusMap: Record<number, string> = {
-    0: '停用',
-    1: '空闲',
-    2: '使用中',
-    3: '维修中',
+    1: '空闲中',
+    2: '已预约',
+    3: '维保中',
   }
   return statusMap[status] || '未知'
 }

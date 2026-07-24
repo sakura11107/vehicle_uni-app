@@ -24,7 +24,7 @@
           :note="`车牌号：${item.vehiclePlateNumber}`"
           :rightText="formatTime(item.startTime)"
           clickable
-          @click="goToDetail(item.id || 0)"
+          @click="goToDetail(item.id || '')"
         >
           <template v-slot:footer>
             <uni-tag
@@ -115,7 +115,7 @@ function onLoadMore() {
 function getStatusText(status: number) {
   const statusMap: Record<number, string> = {
     0: '申请中',
-    1: '已审核',
+    1: '已通过',
     2: '已取消',
     4: '已还车',
     5: '已拒绝',
@@ -140,7 +140,7 @@ function formatTime(time: string) {
   return `${date.getMonth() + 1}/${date.getDate()} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
 }
 
-function goToDetail(id: number) {
+function goToDetail(id: string) {
   uni.navigateTo({ url: `/pages/reservation/detail?id=${id}` })
 }
 

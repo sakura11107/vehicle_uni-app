@@ -10,15 +10,16 @@ export function getUnreadCount() {
   return http.get<ApiResponse<number>>('/messages/unread-count')
 }
 
-export function getChatHistory(userId: number, page = 1, size = 10) {
+export function getChatHistory(userId: string, page = 1, size = 10) {
   return http.get<ApiResponse<PageResponse<MessageResponse>>>(`/messages/${userId}`, { params: { page, size } })
 }
 
+// 发消息后端只投 MQ，响应 data 为 null，成功即发送成功
 export function sendMessage(data: MessageCreateRequest) {
-  return http.post<ApiResponse<MessageResponse>>('/messages', data)
+  return http.post<ApiResponse<null>>('/messages', data)
 }
 
-export function markAsRead(userId: number) {
+export function markAsRead(userId: string) {
   return http.put<ApiResponse<void>>(`/messages/${userId}/read`)
 }
 

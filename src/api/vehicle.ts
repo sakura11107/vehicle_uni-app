@@ -16,6 +16,6 @@ export function getVehicleList(params: VehicleQuery) {
   return http.get<ApiResponse<PageResult<Vehicle>>>('/vehicles', { params: query })
 }
 
-export function getVehicleById(id: number) {
+export function getVehicleById(id: string) {
   return http.get<ApiResponse<Vehicle>>(`/vehicles/${id}`)
 }

@@ -61,7 +61,7 @@
               @click="selectVehicle(vehicle)"
             >
               <template #footer>
-                <uni-tag text="空闲" type="success" size="small" />
+                <uni-tag text="空闲中" type="success" size="small" />
               </template>
             </uni-list-item>
           </uni-list>
@@ -156,7 +156,7 @@ async function handleSubmit() {
   loading.value = true
   try {
     await createReservation({
-      vehicleId: selectedVehicle.value.id || 0,
+      vehicleId: selectedVehicle.value.id || '',
       startTime: startTime.value.replace(' ', 'T'),
       endTime: endTime.value.replace(' ', 'T'),
       purpose: purpose.value,
