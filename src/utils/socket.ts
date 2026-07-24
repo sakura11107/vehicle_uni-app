@@ -16,25 +16,37 @@ const RECONNECT_DELAY = 5000
 
 let client: Client | null = null
 
-/** 将 uni 的 SocketTask 适配成 STOMP 需要的 WebSocket 形态 */
+/**
+ * 将 uni 的 SocketTask 适配成 STOMP 需要的 WebSocket 形态。
+ *
+ * uni.connectSocket 在部分平台（小程序）返回 Promise<SocketTask>，
+ * 因此构造后需要 await init() 保证 socketTask 已就绪。
+ */
 class UniStompSocket {
   url: string
-  onopen: ((ev?: any) => any) | null = null
-  onmessage: ((ev: { data?: string | ArrayBuffer }) => any) | null = null
-  onclose: ((ev?: any) => any) | null = null
-  onerror: ((ev: any) => any) | null = null
+  onopen: (() => void) | null = null
+  onmessage: ((ev: { data?: string | ArrayBuffer }) => void) | null = null
+  onclose: (() => void) | null = null
+  onerror: ((ev: any) => void) | null = null
 
-  /** 简化的 readyState：0=连接中 1=已连接 3=已关闭 */
   readyState = 0
 
   private socketTask: UniNamespace.SocketTask | null = null
 
   constructor(url: string) {
     this.url = url
-    // uni.connectSocket 实际同步返回 SocketTask，但 d.ts 被 promisify 补丁标成
-    // Promise 联合类型，此处断言为真实类型
-    const task = uni.connectSocket({ url }) as unknown as UniNamespace.SocketTask
+  }
+
+  /** 异步初始化：等待 uni.connectSocket 返回 SocketTask 并绑定事件 */
+  async init(): Promise<this> {
+    const raw = uni.connectSocket({ url: this.url })
+    // 部分平台返回 Promise<SocketTask>，部分直接返回 SocketTask
+    const task: UniNamespace.SocketTask = typeof (raw as any)?.then === 'function'
+      ? await (raw as Promise<any>)
+      : raw as unknown as UniNamespace.SocketTask
+
     this.socketTask = task
+
     task.onOpen(() => {
       this.readyState = 1
       this.onopen?.()
@@ -49,6 +61,8 @@ class UniStompSocket {
     task.onError((err) => {
       this.onerror?.(err)
     })
+
+    return this
   }
 
   send(data: string) {
@@ -67,12 +81,10 @@ function resolveWsUrl(): string {
   const envUrl = import.meta.env.VITE_WS_URL
   if (envUrl) return envUrl
   // #ifdef H5
-  // H5 默认同源连接，开发环境由 vite 代理（/ws）转发到后端
   const protocol = location.protocol === 'https:' ? 'wss' : 'ws'
   return `${protocol}://${location.host}/ws/websocket`
   // #endif
   // #ifndef H5
-  // 小程序/APP 无法使用相对地址，必须在 .env 中配置 VITE_WS_URL
   console.warn('[socket] 非 H5 平台需在 .env 中配置 VITE_WS_URL，消息推送未启动')
   return ''
   // #endif
@@ -91,10 +103,14 @@ export function connectMessageSocket() {
   if (!url) return
 
   client = new Client({
-    webSocketFactory: () => new UniStompSocket(url),
+    webSocketFactory: () => {
+      const socket = new UniStompSocket(url)
+      // @stomp/stompjs Client 会在 connect 后立即调用 onopen / send / close，
+      // 因此这里返回一个 thenable，让 Client 等待初始化完成。
+      return socket.init() as unknown as WebSocket
+    },
     connectHeaders: { Authorization: `Bearer ${token}` },
     reconnectDelay: RECONNECT_DELAY,
-    // 重连前刷新 token，避免 token 轮换后重连失败
     beforeConnect: () => {
       const latest = uni.getStorageSync('token')
       if (client) {
